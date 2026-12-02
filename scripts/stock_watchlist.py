@@ -316,13 +316,16 @@ def flow_for(entry, code):
 
 def table(headers, rows, label, *, sort_values=None):
     sortable = sort_values is not None
+    group_role = ' role="rowgroup"' if sortable else ''
+    row_role = ' role="row"' if sortable else ''
+    heading_role = ' role="columnheader"' if sortable else ''
     columns = []
     for name in headers:
         heading = name
         if sortable:
             heading = (f'<button type="button" class="stock-sort-button">{name}'
                        '<span class="stock-sort-icon" aria-hidden="true"></span></button>')
-        columns.append(f'<th scope="col">{heading}</th>')
+        columns.append(f'<th scope="col"{heading_role}>{heading}</th>')
     rendered_rows = []
     for cells, keys in zip(rows, sort_values if sortable else [None]*len(rows), strict=True):
         rendered_cells = []
@@ -331,15 +334,20 @@ def table(headers, rows, label, *, sort_values=None):
             if keys is not None:
                 key = '' if keys[i] is None else escape(str(keys[i]), quote=True)
                 attribute = f' data-sort-value="{key}"'
+                attribute += ' role="rowheader"' if i == 0 else ' role="cell"'
+                if i != 0:
+                    value = f'<span class="stock-cell-label" aria-hidden="true">{headers[i]}</span>{value}'
             if i == 0:
                 rendered_cells.append(f'<th scope="row"{attribute}>{value}</th>')
             else:
                 rendered_cells.append(f'<td{attribute}>{value}</td>')
-        rendered_rows.append('<tr>' + ''.join(rendered_cells) + '</tr>')
+        rendered_rows.append(f'<tr{row_role}>' + ''.join(rendered_cells) + '</tr>')
     content = '\n'.join(rendered_rows)
-    table_attribute = ' data-stock-sortable' if sortable else ''
-    return (f'<div class="scroll"><table aria-label="{escape(label, quote=True)}"{table_attribute}>'
-            f'<thead><tr>{"".join(columns)}</tr></thead><tbody>{content}</tbody></table></div>')
+    table_attribute = ' data-stock-sortable role="table"' if sortable else ''
+    wrapper = 'stock-overview' if sortable else 'scroll'
+    return (f'<div class="{wrapper}"><table aria-label="{escape(label, quote=True)}"{table_attribute}>'
+            f'<thead{group_role}><tr{row_role}>{"".join(columns)}</tr></thead>'
+            f'<tbody{group_role}>{content}</tbody></table></div>')
 
 
 def source_link(label, link):
@@ -459,11 +467,24 @@ def render(state, report_date, messages, checked):
 STYLE = '''
 <style id="stock-watchlist-styles">
 #stock-watchlist table{font-variant-numeric:tabular-nums}
-#stock-watchlist table[aria-label="個股追蹤總覽"]{min-width:1030px}
 #stock-watchlist table th,#stock-watchlist table td{white-space:nowrap}
 #stock-watchlist table tbody th{font-weight:550}
 #stock-watchlist table small{display:block;color:var(--muted);font-size:.76rem;font-weight:400}
-#stock-watchlist .stock-sort-button{display:inline-flex;align-items:center;gap:.35em;padding:.2em 0;border:0;background:none;color:inherit;font:inherit;white-space:nowrap;cursor:pointer}
+#stock-watchlist .stock-overview{container-type:inline-size}
+#stock-watchlist [data-stock-sortable]{width:100%;table-layout:fixed;font-size:.82rem}
+#stock-watchlist [data-stock-sortable] :is(th,td){padding:.48rem .24rem;white-space:normal;overflow-wrap:anywhere;vertical-align:middle}
+@container (width > 870px){
+  #stock-watchlist [data-stock-sortable] thead th:first-child{width:15%}
+  #stock-watchlist [data-stock-sortable] thead th:nth-child(2){width:8%}
+  #stock-watchlist [data-stock-sortable] thead th:nth-child(3){width:7.5%}
+  #stock-watchlist [data-stock-sortable] thead th:nth-child(4){width:8%}
+  #stock-watchlist [data-stock-sortable] thead th:nth-child(5){width:12%}
+  #stock-watchlist [data-stock-sortable] thead th:nth-child(n+6):nth-child(-n+8){width:9.5%}
+  #stock-watchlist [data-stock-sortable] thead th:nth-child(9){width:11%}
+  #stock-watchlist [data-stock-sortable] thead th:nth-child(10){width:10%}
+}
+#stock-watchlist .stock-cell-label{display:none}
+#stock-watchlist .stock-sort-button{display:inline-flex;align-items:center;gap:.25em;max-width:100%;padding:.2em 0;border:0;background:none;color:inherit;font:inherit;text-align:inherit;cursor:pointer}
 #stock-watchlist .stock-sort-button:hover{color:var(--blue)}
 #stock-watchlist .stock-sort-button:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
 #stock-watchlist .stock-sort-icon{min-width:1em;text-align:center;color:var(--muted);font-size:.75em}
@@ -484,6 +505,17 @@ STYLE = '''
 #stock-watchlist .stock-stats{display:flex;flex-wrap:wrap;gap:.35rem 1rem;font-size:.9rem}
 #stock-watchlist .stock-readout{margin:.2rem 0;font-size:.94rem}
 #stock-watchlist .stock-news{margin:.3rem 0;padding-left:1.3rem}
+@container (max-width: 870px){
+  #stock-watchlist [data-stock-sortable],#stock-watchlist [data-stock-sortable] :is(thead,tbody){display:block}
+  #stock-watchlist [data-stock-sortable] thead tr{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,7rem),1fr));gap:.35rem}
+  #stock-watchlist [data-stock-sortable] thead th{min-width:0;padding:0;text-align:left;border:0}
+  #stock-watchlist [data-stock-sortable] .stock-sort-button{justify-content:space-between;width:100%;min-height:44px;padding:.35rem .5rem;border:1px solid var(--line);border-radius:6px;background:#f8fbff}
+  #stock-watchlist [data-stock-sortable] th[aria-sort] .stock-sort-button{border-color:var(--blue);color:var(--blue)}
+  #stock-watchlist [data-stock-sortable] tbody tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin-top:.7rem;padding:.45rem .55rem;border:1px solid var(--line);border-radius:9px}
+  #stock-watchlist [data-stock-sortable] tbody :is(th,td){min-width:0;padding:.3rem .25rem;border:0;text-align:left}
+  #stock-watchlist [data-stock-sortable] tbody th{grid-column:1/-1;border-bottom:1px solid var(--line);margin-bottom:.25rem}
+  #stock-watchlist .stock-cell-label{display:block;margin-bottom:.1rem;color:var(--muted);font-size:.74rem}
+}
 @media(max-width:540px){
   #stock-watchlist .stock-details summary{padding:8px}
   #stock-watchlist .stock-detail-body{padding:0 8px 8px}

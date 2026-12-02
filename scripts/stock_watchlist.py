@@ -496,26 +496,32 @@ def private_page(section, report_date):
     )
 
 
-def put_block(html, start, end, content, before):
+def put_block(html, start, end, content, anchor, *, after=False):
     block = start + '\n' + content + '\n' + end
-    if html.count(start)==html.count(end)==1:
-        a, b = html.index(start), html.index(end) + len(end)
-        if a >= b:
+    if html.count(start) == html.count(end) == 1:
+        first, last = html.index(start), html.index(end)
+        if first >= last:
             raise ValueError('watchlist block is out of order')
-        return html[:a] + block + html[b:]
-    if start in html or end in html:
+        remainder = html[last + len(end):].removeprefix('\n')
+        html = html[:first] + remainder
+    elif start in html or end in html:
         raise ValueError('watchlist markers are inconsistent')
-    matches = list(re.finditer(before, html))
+    matches = list(re.finditer(anchor, html))
     if len(matches) != 1:
         raise ValueError('daily report insertion point is missing or ambiguous')
-    return html[:matches[0].start()] + block + '\n' + html[matches[0].start():]
+    match = matches[0]
+    position = match.end() if after else match.start()
+    if after and not html[:position].endswith('\n'):
+        block = '\n' + block
+    return html[:position] + block + '\n' + html[position:]
 
 
 def render_page(original, section, report_date):
     if not re.search(r'<title>[^<]*'+re.escape(report_date)+r'</title>', original):
         raise ValueError(f'page is not the intended {report_date} report')
     html = put_block(original, STYLE_START, STYLE_END, STYLE, r'</head>')
-    html = put_block(html, BLOCK_START, BLOCK_END, section + BEHAVIOR, r'<section\b[^>]*id="taiwan-vix"')
+    observation_section = r'<section\b[^>]*>\s*<h2>下一交易日五項觀察</h2>[\s\S]*?</section>\n?'
+    html = put_block(html, BLOCK_START, BLOCK_END, section + BEHAVIOR, observation_section, after=True)
     if 'href="#stock-watchlist"' not in html:
         marker = '<a class="nav-btn" href="#report-sources">'
         if html.count(marker) != 1:

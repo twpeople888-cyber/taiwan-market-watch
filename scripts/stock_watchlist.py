@@ -311,12 +311,32 @@ def flow_for(entry, code):
     return [signed(value/1000 if value is not None else None, 3, color=True) for value in amounts]
 
 
-def table(headers, rows, label):
-    columns = ''.join(f'<th scope="col">{name}</th>' for name in headers)
-    content = '\n'.join('<tr><th scope="row">' + cells[0] + '</th>' +
-                        ''.join(f'<td>{value}</td>' for value in cells[1:]) + '</tr>' for cells in rows)
-    return (f'<div class="scroll"><table aria-label="{escape(label, quote=True)}">'
-            f'<thead><tr>{columns}</tr></thead><tbody>{content}</tbody></table></div>')
+def table(headers, rows, label, *, sort_values=None):
+    sortable = sort_values is not None
+    columns = []
+    for name in headers:
+        heading = name
+        if sortable:
+            heading = (f'<button type="button" class="stock-sort-button">{name}'
+                       '<span class="stock-sort-icon" aria-hidden="true"></span></button>')
+        columns.append(f'<th scope="col">{heading}</th>')
+    rendered_rows = []
+    for cells, keys in zip(rows, sort_values if sortable else [None]*len(rows), strict=True):
+        rendered_cells = []
+        for i, value in enumerate(cells):
+            attribute = ''
+            if keys is not None:
+                key = '' if keys[i] is None else escape(str(keys[i]), quote=True)
+                attribute = f' data-sort-value="{key}"'
+            if i == 0:
+                rendered_cells.append(f'<th scope="row"{attribute}>{value}</th>')
+            else:
+                rendered_cells.append(f'<td{attribute}>{value}</td>')
+        rendered_rows.append('<tr>' + ''.join(rendered_cells) + '</tr>')
+    content = '\n'.join(rendered_rows)
+    table_attribute = ' data-stock-sortable' if sortable else ''
+    return (f'<div class="scroll"><table aria-label="{escape(label, quote=True)}"{table_attribute}>'
+            f'<thead><tr>{"".join(columns)}</tr></thead><tbody>{content}</tbody></table></div>')
 
 
 def source_link(label, link):
@@ -343,6 +363,7 @@ def render(state, report_date, messages, checked):
     current_day, previous_day = sessions[-1], sessions[-2]
     current = days[current_day]
     overview = []
+    overview_sort_values = []
     detail = []
     for stock in state['watchlist']:
         code, market, kind = (stock[key] for key in ('code', 'market', 'kind'))
@@ -368,6 +389,11 @@ def render(state, report_date, messages, checked):
             f'<a href="#stock-{code}" data-stock-target="stock-{code}">{label}</a><small>{market_name}</small>',
             fmt(close), signed(day_move,2,'%'), signed(relative,2), fmt(volume/1000 if volume is not None else None,3),
             *flow_for(current,code), signed(margin_change,0)
+        ])
+        overview_sort_values.append([
+            code, close, round(day_move, 2) if day_move is not None else None,
+            round(relative, 2) if relative is not None else None, volume,
+            *current['flow'].get(code, (None, None, None)), margin_change
         ])
         daily = []
         for day in sessions[-5:]:
@@ -416,9 +442,9 @@ def render(state, report_date, messages, checked):
     return (
         '<section class="card" id="stock-watchlist"><h2>個股追蹤</h2>'
         f'<p class="stock-note">資料日 <time datetime="{current_day}">{current_day}</time>{carried}'
-        f'・{len(overview)} 檔標的・點選名稱查看明細</p>'
+        f'・{len(overview)} 檔標的・點選欄名排序，點選名稱查看明細</p>'
         + table(['代號／名稱','收盤（元）','日漲跌','相對大盤（百分點）','成交量（張）','外資（張）','投信（張）','自營商（張）','融資日增減（張）'],
-                overview,'個股追蹤總覽')
+                overview,'個股追蹤總覽',sort_values=overview_sort_values)
         + f'<p class="stock-note">{notes}</p>'
         + ''.join(detail) + '<p class="stock-sources">'+' · '.join(exact_sources)+'</p></section>'
     )
@@ -431,6 +457,13 @@ STYLE = '''
 #stock-watchlist table th,#stock-watchlist table td{white-space:nowrap}
 #stock-watchlist table tbody th{font-weight:550}
 #stock-watchlist table small{display:block;color:var(--muted);font-size:.76rem;font-weight:400}
+#stock-watchlist .stock-sort-button{display:inline-flex;align-items:center;gap:.35em;padding:.2em 0;border:0;background:none;color:inherit;font:inherit;white-space:nowrap;cursor:pointer}
+#stock-watchlist .stock-sort-button:hover{color:var(--blue)}
+#stock-watchlist .stock-sort-button:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
+#stock-watchlist .stock-sort-icon{min-width:1em;text-align:center;color:var(--muted);font-size:.75em}
+#stock-watchlist .stock-sort-icon::before{content:"↕"}
+#stock-watchlist th[aria-sort="ascending"] .stock-sort-icon::before{content:"▲";color:var(--blue)}
+#stock-watchlist th[aria-sort="descending"] .stock-sort-icon::before{content:"▼";color:var(--blue)}
 #stock-watchlist .stock-buy{color:#a32f49}
 #stock-watchlist .stock-sell{color:#086a58}
 #stock-watchlist .stock-note,#stock-watchlist .stock-sources{color:var(--muted);font-size:.86rem}
@@ -465,6 +498,37 @@ BEHAVIOR = '''
   });
   window.addEventListener('hashchange', () => reveal(location.hash.slice(1)));
   reveal(location.hash.slice(1));
+
+  const overview = watchlist.querySelector('[data-stock-sortable]');
+  const header = overview.tHead;
+  const body = overview.tBodies[0];
+  const initialRows = Array.from(body.rows);
+  const originalOrder = new Map(initialRows.map((row, index) => [row, index]));
+  let activeHeader = null;
+  let ascending = false;
+
+  header.addEventListener('click', event => {
+    const button = event.target.closest('.stock-sort-button');
+    if (!button) return;
+    const cell = button.closest('th');
+    const column = cell.cellIndex;
+    ascending = cell === activeHeader ? !ascending : column === 0;
+    if (activeHeader) activeHeader.removeAttribute('aria-sort');
+    activeHeader = cell;
+    cell.setAttribute('aria-sort', ascending ? 'ascending' : 'descending');
+
+    const ordered = initialRows.slice().sort((a, b) => {
+      const first = a.cells[column].dataset.sortValue;
+      const second = b.cells[column].dataset.sortValue;
+      const original = originalOrder.get(a) - originalOrder.get(b);
+      if (first === second) return original;
+      if (first === '') return 1;
+      if (second === '') return -1;
+      const delta = column === 0 ? (first < second ? -1 : 1) : Number(first) - Number(second);
+      return delta * (ascending ? 1 : -1) || original;
+    });
+    body.append(...ordered);
+  });
 })();
 </script>'''
 

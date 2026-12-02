@@ -306,9 +306,12 @@ def margin_for(entry, code):
     return current, None if current is None or prior is None else current - prior
 
 
+def flow_amount(shares):
+    return signed(shares / 1000 if shares is not None else None, 3, color=True)
+
+
 def flow_for(entry, code):
-    amounts = entry['flow'].get(code, (None, None, None))
-    return [signed(value/1000 if value is not None else None, 3, color=True) for value in amounts]
+    return [flow_amount(shares) for shares in entry['flow'].get(code, (None, None, None))]
 
 
 def table(headers, rows, label, *, sort_values=None):
@@ -380,6 +383,8 @@ def render(state, report_date, messages, checked):
         volume = quote.get('volume')
         volume_ratio = volume/average if volume is not None and average else None
         balance, margin_change = margin_for(current, code)
+        flows = current['flow'].get(code, (None, None, None))
+        total_flow = sum(flows) if None not in flows else None
         moves = [
             [past_return(close, quote_of(days, sessions[-(period+1)], code).get('close')),
              past_return(current['index'][market], days[sessions[-(period+1)]]['index'][market])]
@@ -388,12 +393,12 @@ def render(state, report_date, messages, checked):
         overview.append([
             f'<a href="#stock-{code}" data-stock-target="stock-{code}">{label}</a><small>{market_name}</small>',
             fmt(close), signed(day_move,2,'%'), signed(relative,2), fmt(volume/1000 if volume is not None else None,3),
-            *flow_for(current,code), signed(margin_change,0)
+            *(flow_amount(value) for value in flows), flow_amount(total_flow), signed(margin_change,0)
         ])
         overview_sort_values.append([
             code, close, round(day_move, 2) if day_move is not None else None,
             round(relative, 2) if relative is not None else None, volume,
-            *current['flow'].get(code, (None, None, None)), margin_change
+            *flows, total_flow, margin_change
         ])
         daily = []
         for day in sessions[-5:]:
@@ -437,13 +442,14 @@ def render(state, report_date, messages, checked):
     exact_sources.extend([source_link('公開資訊觀測站',MOPS),source_link('證交所 ETF 公告',ETF_NEWS)])
     notes = ('上市比較加權指數，上櫃比較櫃買指數。5 日與 20 日漲跌按期間收盤價計算，'
              '均量採當日前 20 個交易日。外資及陸資採不含外資自營商，自營商包含自行買賣與避險。'
+             '三大法人合計為外資、投信、自營商淨額加總。'
              '成交量及法人股數以 1,000 股換算 1 張，買超紅色、賣超綠色。「—」表示缺少有效公布值或無可比價格。')
     carried = '（沿用最近交易日）' if report_date != current_day else ''
     return (
         '<section class="card" id="stock-watchlist"><h2>個股追蹤</h2>'
         f'<p class="stock-note">資料日 <time datetime="{current_day}">{current_day}</time>{carried}'
         f'・{len(overview)} 檔標的・點選欄名排序，點選名稱查看明細</p>'
-        + table(['代號／名稱','收盤（元）','日漲跌','相對大盤（百分點）','成交量（張）','外資（張）','投信（張）','自營商（張）','融資日增減（張）'],
+        + table(['代號／名稱','收盤（元）','日漲跌','相對大盤（百分點）','成交量（張）','外資（張）','投信（張）','自營商（張）','三大法人合計（張）','融資日增減（張）'],
                 overview,'個股追蹤總覽',sort_values=overview_sort_values)
         + f'<p class="stock-note">{notes}</p>'
         + ''.join(detail) + '<p class="stock-sources">'+' · '.join(exact_sources)+'</p></section>'
@@ -453,7 +459,7 @@ def render(state, report_date, messages, checked):
 STYLE = '''
 <style id="stock-watchlist-styles">
 #stock-watchlist table{font-variant-numeric:tabular-nums}
-#stock-watchlist table[aria-label="個股追蹤總覽"]{min-width:910px}
+#stock-watchlist table[aria-label="個股追蹤總覽"]{min-width:1030px}
 #stock-watchlist table th,#stock-watchlist table td{white-space:nowrap}
 #stock-watchlist table tbody th{font-weight:550}
 #stock-watchlist table small{display:block;color:var(--muted);font-size:.76rem;font-weight:400}

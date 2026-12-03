@@ -432,6 +432,13 @@ def render(state, report_date, messages, checked):
         else:
             relative_text = ('領先' if relative > 0 else '落後') + fmt(abs(relative), 2, ' 個百分點') if round(relative, 2) else '表現相同'
             summary = f'<p class="stock-readout">當日漲跌 {signed(day_move,2,"%")}，相對{INDEX_NAMES[market]}{relative_text}。</p>'
+        if code == '00631L':
+            issuer = source_link('元大投信基金資料', 'https://www.yuantaetfs.com/product/detail/00631L/Basic_information')
+            summary += (
+                '<p class="stock-note">本基金以臺灣50指數的單日正向兩倍報酬為追蹤目標。'
+                '多日報酬受每日槓桿重設及複利影響。本表的相對大盤欄以加權指數為比較基準。'
+                f' {issuer}</p>'
+            )
         detail.append(
             f'<details class="stock-details" id="stock-{code}"><summary><strong>{label}</strong> '
             f'<span>{market_name}</span></summary><div class="stock-detail-body">{summary}{stats}'

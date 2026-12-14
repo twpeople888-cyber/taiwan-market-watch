@@ -590,6 +590,18 @@
       "tpex_flats": 39,
       "adl_tpex": -5148,
       "adl_total": -12100
+    },
+    {
+      "date": "2026-12-14",
+      "twse_advances": 354,
+      "twse_declines": 656,
+      "twse_flats": 70,
+      "adl_twse": -7254,
+      "tpex_advances": 280,
+      "tpex_declines": 512,
+      "tpex_flats": 77,
+      "adl_tpex": -5380,
+      "adl_total": -12634
     }
   ]
 }

@@ -602,6 +602,30 @@
       "tpex_flats": 77,
       "adl_tpex": -5380,
       "adl_total": -12634
+    },
+    {
+      "date": "2026-12-15",
+      "twse_advances": 199,
+      "twse_declines": 797,
+      "twse_flats": 76,
+      "adl_twse": -7852,
+      "tpex_advances": 207,
+      "tpex_declines": 601,
+      "tpex_flats": 60,
+      "adl_tpex": -5774,
+      "adl_total": -13626
+    },
+    {
+      "date": "2026-12-16",
+      "twse_advances": 715,
+      "twse_declines": 281,
+      "twse_flats": 79,
+      "adl_twse": -7418,
+      "tpex_advances": 568,
+      "tpex_declines": 241,
+      "tpex_flats": 65,
+      "adl_tpex": -5447,
+      "adl_total": -12865
     }
   ]
 }
